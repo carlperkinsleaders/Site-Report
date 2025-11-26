@@ -1,0 +1,265 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { Camera, Trash2, CheckCircle, Save, RotateCcw, Image as ImageIcon, FileText } from 'lucide-react';
+
+const PRESET_QUESTIONS = [
+  "1. specific location or area inspected?",
+  "2. What is the current weather condition?",
+  "3. Are there any safety hazards present?",
+  "4. Description of work completed today.",
+  "5. Are all materials currently on site?",
+  "6. Details of any delays or obstacles.",
+  "7. Condition of equipment used.",
+  "8. Personnel present on site today.",
+  "9. Any incidents or near misses to report?",
+  "10. Plan for the next shift/day."
+];
+
+export default function App() {
+  const [answers, setAnswers] = useState({});
+  const [images, setImages] = useState({});
+  const [savedStatus, setSavedStatus] = useState(null); // 'saving', 'saved', 'error'
+  
+  // Load data from LocalStorage on startup
+  useEffect(() => {
+    const loadedAnswers = localStorage.getItem('app_answers');
+    const loadedImages = localStorage.getItem('app_images');
+    
+    if (loadedAnswers) setAnswers(JSON.parse(loadedAnswers));
+    if (loadedImages) setImages(JSON.parse(loadedImages));
+  }, []);
+
+  // Save to LocalStorage whenever data changes
+  const saveData = () => {
+    setSavedStatus('saving');
+    try {
+      localStorage.setItem('app_answers', JSON.stringify(answers));
+      localStorage.setItem('app_images', JSON.stringify(images));
+      
+      setTimeout(() => {
+        setSavedStatus('saved');
+        setTimeout(() => setSavedStatus(null), 2000);
+      }, 500);
+    } catch (e) {
+      console.error("Storage limit reached usually", e);
+      setSavedStatus('error');
+    }
+  };
+
+  const handleTextChange = (index, text) => {
+    setAnswers(prev => ({ ...prev, [index]: text }));
+  };
+
+  const handleImageUpload = (index, e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    // Simple check to prevent massive files (optional limit 5MB)
+    if (file.size > 5 * 1024 * 1024) {
+      alert("File is too large. Please choose an image under 5MB.");
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      setImages(prev => {
+        const currentImages = prev[index] || [];
+        return { ...prev, [index]: [...currentImages, reader.result] };
+      });
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const removeImage = (questionIndex, imageIndex) => {
+    setImages(prev => {
+      const currentImages = [...(prev[questionIndex] || [])];
+      currentImages.splice(imageIndex, 1);
+      return { ...prev, [questionIndex]: currentImages };
+    });
+  };
+
+  const handleReset = () => {
+    if (window.confirm("Are you sure you want to clear all data? This cannot be undone.")) {
+      setAnswers({});
+      setImages({});
+      localStorage.removeItem('app_answers');
+      localStorage.removeItem('app_images');
+    }
+  };
+
+  // Calculate progress
+  const answeredCount = Object.keys(answers).filter(k => answers[k].trim() !== '').length;
+  const progress = Math.round((answeredCount / PRESET_QUESTIONS.length) * 100);
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-900 pb-20 font-sans">
+      {/* Sticky Header */}
+      <div className="sticky top-0 z-10 bg-white border-b border-slate-200 shadow-sm">
+        <div className="max-w-md mx-auto px-4 py-3 flex justify-between items-center">
+          <div className="flex items-center gap-2">
+            <div className="bg-blue-600 p-2 rounded-lg text-white">
+              <FileText size={20} />
+            </div>
+            <h1 className="font-bold text-lg leading-none">Site Report</h1>
+          </div>
+          
+          <div className="flex gap-2">
+             <button 
+              onClick={saveData}
+              className="p-2 text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-full transition-colors"
+              aria-label="Save manually"
+            >
+              <Save size={20} />
+            </button>
+            <button 
+              onClick={handleReset}
+              className="p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-full transition-colors"
+              aria-label="Reset form"
+            >
+              <RotateCcw size={20} />
+            </button>
+          </div>
+        </div>
+
+        {/* Progress Bar */}
+        <div className="w-full bg-slate-100 h-1">
+          <div 
+            className="bg-blue-600 h-1 transition-all duration-500 ease-out"
+            style={{ width: `${progress}%` }}
+          ></div>
+        </div>
+      </div>
+
+      <main className="max-w-md mx-auto p-4 space-y-6">
+        {/* Status Notification */}
+        {savedStatus === 'saved' && (
+          <div className="fixed top-20 left-1/2 transform -translate-x-1/2 bg-emerald-600 text-white px-4 py-2 rounded-full shadow-lg text-sm font-medium flex items-center gap-2 animate-fade-in-down z-50">
+            <CheckCircle size={16} /> Saved to device
+          </div>
+        )}
+        {savedStatus === 'error' && (
+          <div className="fixed top-20 left-1/2 transform -translate-x-1/2 bg-red-600 text-white px-4 py-2 rounded-full shadow-lg text-sm font-medium z-50">
+            Storage full! Delete some photos.
+          </div>
+        )}
+
+        {/* Introduction Card */}
+        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+          <p className="text-slate-500 text-sm">
+            Complete the 10 questions below. You can attach photos directly from your phone camera. Data saves automatically to your device.
+          </p>
+          <div className="mt-3 flex items-center gap-2 text-xs font-medium text-slate-400 uppercase tracking-wider">
+            <span>{answeredCount} of {PRESET_QUESTIONS.length} Completed</span>
+          </div>
+        </div>
+
+        {/* Questions List */}
+        {PRESET_QUESTIONS.map((question, index) => (
+          <QuestionCard 
+            key={index}
+            index={index}
+            question={question}
+            answer={answers[index] || ''}
+            images={images[index] || []}
+            onTextChange={handleTextChange}
+            onImageUpload={handleImageUpload}
+            onRemoveImage={removeImage}
+          />
+        ))}
+
+        {/* Footer Action */}
+        <div className="pt-4 pb-8">
+          <button 
+            onClick={saveData}
+            className="w-full bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-semibold py-4 rounded-xl shadow-md transition-all flex items-center justify-center gap-2"
+          >
+            <Save size={20} />
+            Save Report
+          </button>
+          <p className="text-center text-slate-400 text-xs mt-4">
+            Images are stored locally in your browser.
+          </p>
+        </div>
+      </main>
+    </div>
+  );
+}
+
+// Individual Question Component
+function QuestionCard({ 
+  index, 
+  question, 
+  answer, 
+  images, 
+  onTextChange, 
+  onImageUpload, 
+  onRemoveImage 
+}) {
+  const fileInputRef = useRef(null);
+
+  return (
+    <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden transition-all focus-within:ring-2 focus-within:ring-blue-500/20 focus-within:border-blue-500">
+      <div className="p-4">
+        <label className="block text-slate-800 font-semibold mb-3 text-lg">
+          {question}
+        </label>
+        
+        <textarea
+          value={answer}
+          onChange={(e) => onTextChange(index, e.target.value)}
+          placeholder="Type your answer here..."
+          className="w-full p-3 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-blue-500 transition-all resize-y min-h-[100px]"
+        />
+
+        {/* Image Grid */}
+        {images.length > 0 && (
+          <div className="mt-4 grid grid-cols-3 gap-2">
+            {images.map((imgSrc, imgIdx) => (
+              <div key={imgIdx} className="relative aspect-square group">
+                <img 
+                  src={imgSrc} 
+                  alt="Evidence" 
+                  className="w-full h-full object-cover rounded-lg border border-slate-200"
+                />
+                <button
+                  onClick={() => onRemoveImage(index, imgIdx)}
+                  className="absolute -top-2 -right-2 bg-red-500 text-white p-1.5 rounded-full shadow-md opacity-90 hover:opacity-100 transition-opacity"
+                  aria-label="Remove image"
+                >
+                  <Trash2 size={12} />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Card Footer / Actions */}
+      <div className="bg-slate-50 px-4 py-3 border-t border-slate-100 flex justify-between items-center">
+        <span className="text-xs text-slate-400 font-medium">
+          {images.length} photo{images.length !== 1 ? 's' : ''} attached
+        </span>
+        
+        <div className="flex gap-2">
+            {/* Hidden File Input */}
+            <input
+                type="file"
+                ref={fileInputRef}
+                accept="image/*"
+                // The 'capture' attribute attempts to open camera directly on mobile
+                // Removing it allows choice between Library/Camera
+                className="hidden"
+                onChange={(e) => onImageUpload(index, e)}
+            />
+            
+            <button
+                onClick={() => fileInputRef.current?.click()}
+                className="flex items-center gap-2 px-4 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium rounded-lg transition-colors"
+            >
+                <Camera size={16} className="text-blue-500" />
+                Add Photo
+            </button>
+        </div>
+      </div>
+    </div>
+  );
+}
